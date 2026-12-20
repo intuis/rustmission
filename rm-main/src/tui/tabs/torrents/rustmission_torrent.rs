@@ -15,6 +15,8 @@ use transmission_rpc::types::{ErrorType, FileStat, Id, Torrent, TorrentStatus};
 pub struct RustmissionTorrent {
     pub torrent_name: String,
     pub size_when_done: i64,
+    pub left_until_done: Option<i64>,
+    pub desired_available: Option<u64>,
     pub progress: f32,
     pub eta_secs: i64,
     pub download_speed: i64,
@@ -83,6 +85,30 @@ impl RustmissionTorrent {
 
     pub fn size_when_done(&self) -> String {
         bytes_to_human_format(self.size_when_done)
+    }
+
+    /// Bytes available: what is already downloaded plus what connected peers can still supply.
+    /// `None` without metadata (size unknown) or when Transmission omitted the fields.
+    pub fn available_bytes(&self) -> Option<i64> {
+        if self.size_when_done <= 0 {
+            return None;
+        }
+        let left = self.left_until_done?;
+        let desired = i64::try_from(self.desired_available?).ok()?;
+        Some((self.size_when_done - left + desired).clamp(0, self.size_when_done))
+    }
+
+    /// Availability, e.g. `1.2 GiB / 1.5 GiB (80.0%)`, or `N/A` when unknown.
+    pub fn availability_desc(&self) -> String {
+        match self.available_bytes() {
+            Some(available) => format!(
+                "{} / {} ({:.1}%)",
+                bytes_to_human_format(available),
+                bytes_to_human_format(self.size_when_done),
+                available as f64 / self.size_when_done as f64 * 100.0
+            ),
+            None => "N/A".to_string(),
+        }
     }
 
     pub fn to_row_with_higlighted_indices(
@@ -314,6 +340,10 @@ impl From<Torrent> for RustmissionTorrent {
 
         let size_when_done = t.size_when_done.expect("field requested");
 
+        let left_until_done = t.left_until_done;
+
+        let desired_available = t.desired_available;
+
         let progress = t.percent_done.expect("field requested");
 
         let eta_secs = t.eta.expect("field requested");
@@ -375,6 +405,8 @@ impl From<Torrent> for RustmissionTorrent {
         Self {
             torrent_name,
             size_when_done,
+            left_until_done,
+            desired_available,
             progress,
             eta_secs,
             download_speed,
