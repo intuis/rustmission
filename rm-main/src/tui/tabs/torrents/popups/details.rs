@@ -80,6 +80,9 @@ impl Component for DetailsPopup {
             bytes_to_human_format(self.torrent.size_when_done)
         ));
 
+        let availability_line =
+            Line::from(format!("Availability: {}", self.torrent.availability_desc()));
+
         let activity_line = Line::from(format!("Last activity: {}", self.torrent.activity_date));
 
         let added_line = Line::from(format!("Added: {}", self.torrent.added_date));
@@ -162,6 +165,7 @@ impl Component for DetailsPopup {
 
         lines.push(directory_line);
         lines.push(size_line);
+        lines.push(availability_line);
         lines.push(padding_line.clone());
         lines.push(peers_line);
         lines.push(uploaded_line);
