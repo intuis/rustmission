@@ -9,7 +9,11 @@ use rm_shared::{
     header::Header,
     utils::{bytes_to_human_format, seconds_to_human_format},
 };
-use transmission_rpc::types::{ErrorType, FileStat, Id, Torrent, TorrentStatus};
+use transmission_rpc::types::{
+    ErrorType, FileStat, Id, IdleMode, RatioMode, Torrent, TorrentStatus,
+};
+
+use crate::transmission::seed_limits::SessionSeedLimits;
 
 #[derive(Clone)]
 pub struct RustmissionTorrent {
@@ -20,7 +24,11 @@ pub struct RustmissionTorrent {
     pub download_speed: i64,
     pub upload_speed: String,
     pub uploaded_ever: String,
-    pub upload_ratio: String,
+    pub upload_ratio: f32,
+    pub seed_ratio_mode: RatioMode,
+    pub seed_ratio_limit: f32,
+    pub seed_idle_mode: IdleMode,
+    pub seed_idle_limit: u64,
     status: TorrentStatus,
     style: Style,
     pub id: Id,
@@ -78,6 +86,87 @@ impl RustmissionTorrent {
         match self.download_speed {
             0 => String::default(),
             down => bytes_to_human_format(down),
+        }
+    }
+
+    pub fn upload_ratio(&self) -> String {
+        // Transmission uses -1 for "not available" and -2 for infinity.
+        let ratio = self.upload_ratio;
+        if ratio == -2.0 {
+            "∞".to_string()
+        } else if ratio < 0.0 {
+            "-".to_string()
+        } else {
+            format!("{ratio:.1}")
+        }
+    }
+
+    /// Ratio for sorting, with Transmission's infinity (-2) sorted last.
+    pub fn ratio_sort_key(&self) -> f32 {
+        if self.upload_ratio == -2.0 {
+            f32::INFINITY
+        } else {
+            self.upload_ratio
+        }
+    }
+
+    /// The ratio limit in effect, `None` when it depends on unknown session limits.
+    fn effective_ratio_limit(&self) -> Option<Option<f32>> {
+        match self.seed_ratio_mode {
+            RatioMode::Single => Some(Some(self.seed_ratio_limit)),
+            RatioMode::Unlimited => Some(None),
+            RatioMode::Global => SessionSeedLimits::current().map(|limits| limits.ratio()),
+        }
+    }
+
+    /// Ratio with the limit in effect, e.g. `1.4/2.0` or `1.4/∞`.
+    pub fn upload_ratio_with_limit(&self) -> String {
+        match self.effective_ratio_limit() {
+            Some(Some(limit)) => format!("{}/{limit:.1}", self.upload_ratio()),
+            Some(None) => format!("{}/∞", self.upload_ratio()),
+            None => self.upload_ratio(),
+        }
+    }
+
+    pub fn ratio_limit_desc(&self) -> String {
+        match self.seed_ratio_mode {
+            RatioMode::Single => format!("{:.2}", self.seed_ratio_limit),
+            RatioMode::Unlimited => "Unlimited".to_string(),
+            RatioMode::Global => match SessionSeedLimits::current().map(|l| l.ratio()) {
+                Some(Some(limit)) => format!("Global ({limit:.2})"),
+                Some(None) => "Global (unlimited)".to_string(),
+                None => "Global".to_string(),
+            },
+        }
+    }
+
+    pub fn idle_limit_desc(&self) -> String {
+        match self.seed_idle_mode {
+            IdleMode::Single => format!("{} min", self.seed_idle_limit),
+            IdleMode::Unlimited => "Unlimited".to_string(),
+            IdleMode::Global => match SessionSeedLimits::current().map(|l| l.idle_minutes()) {
+                Some(Some(minutes)) => format!("Global ({minutes} min)"),
+                Some(None) => "Global (unlimited)".to_string(),
+                None => "Global".to_string(),
+            },
+        }
+    }
+
+    /// Input text describing the ratio limit, as the seeding limits prompt accepts it.
+    pub fn ratio_limit_input(&self) -> String {
+        match self.seed_ratio_mode {
+            RatioMode::Global => "global".to_string(),
+            RatioMode::Unlimited => "unlimited".to_string(),
+            RatioMode::Single => self.seed_ratio_limit.to_string(),
+        }
+    }
+
+    /// Input text describing the idle limit, as the seeding limits prompt accepts it.
+    pub fn idle_limit_input(&self) -> String {
+        match self.seed_idle_mode {
+            IdleMode::Global => "global".to_string(),
+            IdleMode::Unlimited => "unlimited".to_string(),
+            IdleMode::Single => self.seed_idle_limit.to_string(),
         }
     }
 
@@ -241,7 +330,7 @@ impl RustmissionTorrent {
                 Id::Id(id) => Cell::from(id.to_string()),
                 Id::Hash(hash) => Cell::from(hash.as_str()),
             },
-            Header::UploadRatio => Cell::from(self.upload_ratio.as_str()),
+            Header::UploadRatio => Cell::from(self.upload_ratio_with_limit()),
             Header::UploadedEver => Cell::from(self.uploaded_ever.as_str()),
             Header::ActivityDate => time_to_line(self.activity_date).into(),
             Header::AddedDate => time_to_line(self.added_date).into(),
@@ -333,10 +422,15 @@ impl From<Torrent> for RustmissionTorrent {
 
         let uploaded_ever = bytes_to_human_format(t.uploaded_ever.expect("field requested"));
 
-        let upload_ratio = {
-            let raw = t.upload_ratio.expect("field requested");
-            format!("{:.1}", raw)
-        };
+        let upload_ratio = t.upload_ratio.expect("field requested");
+
+        let seed_ratio_mode = t.seed_ratio_mode.expect("field requested");
+
+        let seed_ratio_limit = t.seed_ratio_limit.expect("field requested");
+
+        let seed_idle_mode = t.seed_idle_mode.expect("field requested");
+
+        let seed_idle_limit = t.seed_idle_limit.expect("field requested");
 
         let activity_date = t.activity_date.expect("field requested");
 
@@ -386,6 +480,10 @@ impl From<Torrent> for RustmissionTorrent {
             file_stats,
             uploaded_ever,
             upload_ratio,
+            seed_ratio_mode,
+            seed_ratio_limit,
+            seed_idle_mode,
+            seed_idle_limit,
             activity_date,
             added_date,
             peers_connected,

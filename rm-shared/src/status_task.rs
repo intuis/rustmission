@@ -13,6 +13,7 @@ enum TaskType {
     Move,
     Open,
     ChangeCategory,
+    SeedLimits,
 }
 
 impl StatusTask {
@@ -51,6 +52,13 @@ impl StatusTask {
         }
     }
 
+    pub fn new_seed_limits(what: impl Into<String>) -> Self {
+        StatusTask {
+            task_type: TaskType::SeedLimits,
+            what: what.into(),
+        }
+    }
+
     pub fn new_open(what: impl Into<String>) -> Self {
         StatusTask {
             task_type: TaskType::Open,
@@ -74,6 +82,7 @@ impl StatusTask {
                 }
             }
             TaskType::Rename => format!("Renamed {truncated}"),
+            TaskType::SeedLimits => format!(" Seeding limits set for {truncated}"),
         }
     }
 
@@ -87,6 +96,7 @@ impl StatusTask {
             TaskType::Open => format!(" Error opening {truncated}"),
             TaskType::ChangeCategory => format!(" Error changing category to {truncated}"),
             TaskType::Rename => format!(" Error renaming {truncated}"),
+            TaskType::SeedLimits => format!(" Error setting seeding limits for {truncated}"),
         }
     }
 
@@ -100,6 +110,7 @@ impl StatusTask {
             TaskType::Open => format!(" Opening {truncated}"),
             TaskType::ChangeCategory => format!(" Changing category to {truncated}"),
             TaskType::Rename => format!(" Renaming {truncated}"),
+            TaskType::SeedLimits => format!(" Setting seeding limits for {truncated}"),
         }
     }
 }

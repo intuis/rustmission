@@ -44,6 +44,8 @@ pub enum Action {
     ChangeCategory,
     ChangeFilePriority,
     Rename,
+    SetSeedLimits,
+    SetGlobalSeedLimits,
     // Search Tab
     ShowProvidersInfo,
 }

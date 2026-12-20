@@ -48,6 +48,10 @@ impl Component for DetailsPopup {
                 CTX.send_action(Action::MoveTorrent);
                 ComponentAction::Quit
             }
+            Action::SetSeedLimits => {
+                CTX.send_action(Action::SetSeedLimits);
+                ComponentAction::Quit
+            }
             _ => ComponentAction::Nothing,
         }
     }
@@ -73,7 +77,12 @@ impl Component for DetailsPopup {
 
         let peers_line = Line::from(format!("Peers connected: {}", self.torrent.peers_connected));
 
-        let ratio = Line::from(format!("Ratio: {}", self.torrent.upload_ratio));
+        let ratio = Line::from(format!("Ratio: {}", self.torrent.upload_ratio()));
+
+        let ratio_limit_line =
+            Line::from(format!("Ratio limit: {}", self.torrent.ratio_limit_desc()));
+
+        let idle_limit_line = Line::from(format!("Idle limit: {}", self.torrent.idle_limit_desc()));
 
         let size_line = Line::from(format!(
             "Size: {}",
@@ -139,6 +148,17 @@ impl Component for DetailsPopup {
             keybinding_style(),
         ));
 
+        let mut seed_limits_line = Line::default();
+        seed_limits_line.push_span(Span::raw("Seeding limits: "));
+        seed_limits_line.push_span(Span::styled(
+            CONFIG
+                .keybindings
+                .torrents_tab
+                .get_keys_for_action_joined(TorrentsAction::SetSeedLimits)
+                .unwrap_or_default(),
+            keybinding_style(),
+        ));
+
         let padding_line = Line::default();
 
         lines.push(name_line);
@@ -166,6 +186,8 @@ impl Component for DetailsPopup {
         lines.push(peers_line);
         lines.push(uploaded_line);
         lines.push(ratio);
+        lines.push(ratio_limit_line);
+        lines.push(idle_limit_line);
         lines.push(padding_line.clone());
         lines.push(added_line);
         lines.push(activity_line);
@@ -175,6 +197,7 @@ impl Component for DetailsPopup {
         lines.push(rename_line);
         lines.push(move_location_line);
         lines.push(change_category_line);
+        lines.push(seed_limits_line);
 
         let paragraph = Paragraph::new(lines).wrap(Wrap { trim: false });
 

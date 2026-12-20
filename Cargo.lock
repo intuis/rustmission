@@ -2093,6 +2093,7 @@ dependencies = [
  "rm-shared",
  "rss",
  "serde",
+ "serde_json",
  "throbber-widgets-tui",
  "tokio",
  "tokio-util",

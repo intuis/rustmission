@@ -45,6 +45,7 @@ pub enum CurrentTask {
     Sort(tasks::Sort),
     Selection(tasks::Selection),
     Rename(tasks::Rename),
+    SeedLimits(tasks::SeedLimits),
 }
 
 impl CurrentTask {
@@ -94,6 +95,11 @@ impl Component for TaskManager {
                     self.cancel_task()
                 }
             }
+            CurrentTask::SeedLimits(seed_limits_bar) => {
+                if seed_limits_bar.handle_actions(action).is_quit() {
+                    self.cancel_task()
+                }
+            }
             CurrentTask::Default(_) => (),
             CurrentTask::Sort(_) => (),
             CurrentTask::Selection(_) => (),
@@ -132,6 +138,7 @@ impl Component for TaskManager {
             CurrentTask::Sort(sort_bar) => sort_bar.render(f, rect),
             CurrentTask::Selection(selection_bar) => selection_bar.render(f, rect),
             CurrentTask::Rename(rename_bar) => rename_bar.render(f, rect),
+            CurrentTask::SeedLimits(seed_limits_bar) => seed_limits_bar.render(f, rect),
         }
     }
 
@@ -168,6 +175,17 @@ impl TaskManager {
 
     pub fn change_category(&mut self, selection: TorrentSelection) {
         self.current_task = CurrentTask::ChangeCategory(tasks::ChangeCategory::new(selection));
+        CTX.send_update_action(UpdateAction::SwitchToInputMode);
+    }
+
+    pub fn seed_limits(&mut self, selection: TorrentSelection, current: Option<(String, String)>) {
+        self.current_task =
+            CurrentTask::SeedLimits(tasks::SeedLimits::torrents(selection, current));
+        CTX.send_update_action(UpdateAction::SwitchToInputMode);
+    }
+
+    pub fn global_seed_limits(&mut self) {
+        self.current_task = CurrentTask::SeedLimits(tasks::SeedLimits::session());
         CTX.send_update_action(UpdateAction::SwitchToInputMode);
     }
 

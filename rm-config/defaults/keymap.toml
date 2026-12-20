@@ -49,6 +49,8 @@ keybindings = [
   { on = "f", action = "ShowFiles" },
   { on = "s", action = "ShowStats" },
   { on = "d", action = "Delete" },
+  { on = "S", action = "SetSeedLimits" },
+  { on = "G", action = "SetGlobalSeedLimits" },
 ]
 
 [torrents_tab_file_viewer]

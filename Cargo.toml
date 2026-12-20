@@ -21,6 +21,7 @@ intuitils = "0.0.8"
 
 magnetease = "0.3.1"
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 transmission-rpc = "0.5"
 fuzzy-matcher = "0.3.7"
 clap = { version = "4", features = ["derive"] }

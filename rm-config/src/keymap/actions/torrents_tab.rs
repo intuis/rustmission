@@ -12,6 +12,8 @@ pub enum TorrentsAction {
     ShowFiles,
     ShowStats,
     ChangeCategory,
+    SetSeedLimits,
+    SetGlobalSeedLimits,
 }
 
 impl UserAction for TorrentsAction {
@@ -25,6 +27,8 @@ impl UserAction for TorrentsAction {
             TorrentsAction::ShowStats => "show statistics",
             TorrentsAction::ChangeCategory => "change category",
             TorrentsAction::Rename => "rename torrent path",
+            TorrentsAction::SetSeedLimits => "set seeding limits",
+            TorrentsAction::SetGlobalSeedLimits => "set global seeding limits",
         }
     }
 }
@@ -40,6 +44,8 @@ impl From<TorrentsAction> for Action {
             TorrentsAction::ShowStats => Action::ShowStats,
             TorrentsAction::ChangeCategory => Action::ChangeCategory,
             TorrentsAction::Rename => Action::Rename,
+            TorrentsAction::SetSeedLimits => Action::SetSeedLimits,
+            TorrentsAction::SetGlobalSeedLimits => Action::SetGlobalSeedLimits,
         }
     }
 }

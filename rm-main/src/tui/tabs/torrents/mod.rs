@@ -55,6 +55,7 @@ impl TorrentsTab {
         tokio::spawn(transmission::fetchers::stats());
         tokio::spawn(transmission::fetchers::torrents());
         tokio::spawn(transmission::fetchers::free_space());
+        tokio::spawn(transmission::fetchers::seed_limits());
 
         Self {
             bottom_stats,
@@ -186,6 +187,19 @@ impl Component for TorrentsTab {
                     self.task_manager.change_category(selection);
                 }
             }
+            A::SetSeedLimits => {
+                if let Some(selection) = self.get_currently_selected() {
+                    let current = match selection {
+                        TorrentSelection::Single(..) => self
+                            .table_manager
+                            .current_torrent()
+                            .map(|t| (t.ratio_limit_input(), t.idle_limit_input())),
+                        TorrentSelection::Many(_) => None,
+                    };
+                    self.task_manager.seed_limits(selection, current);
+                }
+            }
+            A::SetGlobalSeedLimits => self.task_manager.global_seed_limits(),
             A::XdgOpen => self.xdg_open_current_torrent(),
             A::MoveToColumnLeft | A::MoveToColumnRight => {
                 self.table_manager.enter_sorting_selection();

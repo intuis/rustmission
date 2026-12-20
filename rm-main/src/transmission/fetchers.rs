@@ -4,7 +4,7 @@ use rm_config::CONFIG;
 use tokio::sync::oneshot;
 use transmission_rpc::types::TorrentGetField;
 
-use rm_shared::action::UpdateAction;
+use rm_shared::action::{Action, UpdateAction};
 
 use crate::tui::ctx::CTX;
 
@@ -25,6 +25,33 @@ pub async fn stats() {
         };
 
         tokio::time::sleep(Duration::from_secs(CONFIG.connection.stats_refresh)).await;
+    }
+}
+
+pub async fn seed_limits() {
+    // Unsupported or failing daemons would fail on every refresh; report once.
+    let mut reported_error = false;
+
+    loop {
+        let (limits_tx, limits_rx) = oneshot::channel();
+        CTX.send_torrent_action(TorrentAction::GetSessionSeedLimits(limits_tx));
+
+        match limits_rx.await.unwrap() {
+            Ok(limits) => {
+                reported_error = false;
+                if limits.store() {
+                    CTX.send_action(Action::Render);
+                }
+            }
+            Err(err_message) => {
+                if !reported_error {
+                    reported_error = true;
+                    CTX.send_update_action(UpdateAction::Error(err_message));
+                }
+            }
+        }
+
+        tokio::time::sleep(Duration::from_secs(CONFIG.connection.torrents_refresh)).await;
     }
 }
 
@@ -86,6 +113,10 @@ pub async fn torrents() {
             TorrentGetField::ErrorString,
             TorrentGetField::Labels,
             TorrentGetField::FileStats,
+            TorrentGetField::SeedRatioLimit,
+            TorrentGetField::SeedRatioMode,
+            TorrentGetField::SeedIdleLimit,
+            TorrentGetField::SeedIdleMode,
         ];
         let (torrents_tx, torrents_rx) = oneshot::channel();
         CTX.send_torrent_action(TorrentAction::GetTorrents(fields, torrents_tx));
