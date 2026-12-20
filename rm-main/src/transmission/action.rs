@@ -5,12 +5,14 @@ use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::oneshot::Sender;
 use transmission_rpc::types::{
-    FreeSpace, Id, SessionGet, SessionStats, Torrent, TorrentAction as RPCAction, TorrentAddArgs,
-    TorrentGetField, TorrentSetArgs,
+    FreeSpace, Id, SessionGet, SessionSetArgs, SessionStats, Torrent, TorrentAction as RPCAction,
+    TorrentAddArgs, TorrentGetField, TorrentSetArgs,
 };
 use transmission_rpc::TransClient;
 
 use rm_shared::action::UpdateAction;
+
+use super::seed_limits::{SeedLimitsClient, SessionSeedLimits};
 
 const FAILED_TO_COMMUNICATE: &str = "Failed to communicate with Transmission";
 
@@ -33,6 +35,12 @@ pub enum TorrentAction {
     DelWithFiles(Vec<Id>),
     // Set various properties to Torrents with these given IDs
     SetArgs(Box<TorrentSetArgs>, Option<Vec<Id>>),
+    // Set seeding limits of Torrents with these given IDs, reporting to the status task
+    SetSeedLimits(Box<TorrentSetArgs>, Vec<Id>),
+    // Get the session-wide seeding limits
+    GetSessionSeedLimits(Sender<Result<SessionSeedLimits, Box<ErrorMessage>>>),
+    // Set the session-wide seeding limits, reporting to the status task
+    SetSessionSeedLimits(Box<SessionSetArgs>),
     // Get info about current Transmission session
     GetSessionGet(Sender<Result<SessionGet, Box<ErrorMessage>>>),
     // Get info about current Transmission session statistics
@@ -53,6 +61,8 @@ pub async fn action_handler(
     mut trans_rx: UnboundedReceiver<TorrentAction>,
     update_tx: UnboundedSender<UpdateAction>,
 ) {
+    let mut seed_limits_client = SeedLimitsClient::default();
+
     while let Some(action) = trans_rx.recv().await {
         match action {
             TorrentAction::Add(ref url, directory, label) => {
@@ -157,6 +167,56 @@ pub async fn action_handler(
                     }
                 }
             }
+            TorrentAction::SetSeedLimits(args, ids) => {
+                match client.torrent_set(*args, Some(ids.clone())).await {
+                    Ok(_) => update_tx.send(UpdateAction::StatusTaskSuccess).unwrap(),
+                    Err(err) => {
+                        let msg = format!(
+                            "Failed to set seeding limits of torrents with these IDs: {ids:?}"
+                        );
+                        tracing::error!("{msg}");
+                        let err_message = ErrorMessage::new(FAILED_TO_COMMUNICATE, msg, err);
+                        update_tx
+                            .send(UpdateAction::Error(Box::new(err_message)))
+                            .unwrap();
+                        update_tx.send(UpdateAction::StatusTaskFailure).unwrap();
+                    }
+                }
+            }
+            TorrentAction::GetSessionSeedLimits(sender) => match seed_limits_client.fetch().await {
+                Ok(limits) => {
+                    let _ = sender.send(Ok(limits));
+                }
+                Err(err) => {
+                    let msg = "Failed to get global seeding limits";
+                    tracing::error!("{msg}: {err}");
+                    let err_message = ErrorMessage::new(FAILED_TO_COMMUNICATE, msg, err);
+                    let _ = sender.send(Err(Box::new(err_message)));
+                }
+            },
+            TorrentAction::SetSessionSeedLimits(args) => match client.session_set(*args).await {
+                Ok(_) => {
+                    // Read the limits back so the table shows them right away.
+                    match seed_limits_client.fetch().await {
+                        Ok(limits) => {
+                            limits.store();
+                        }
+                        Err(err) => {
+                            tracing::error!("Failed to re-read global seeding limits: {err}")
+                        }
+                    }
+                    update_tx.send(UpdateAction::StatusTaskSuccess).unwrap();
+                }
+                Err(err) => {
+                    let msg = "Failed to set global seeding limits";
+                    tracing::error!("{msg}");
+                    let err_message = ErrorMessage::new(FAILED_TO_COMMUNICATE, msg, err);
+                    update_tx
+                        .send(UpdateAction::Error(Box::new(err_message)))
+                        .unwrap();
+                    update_tx.send(UpdateAction::StatusTaskFailure).unwrap();
+                }
+            },
             TorrentAction::GetSessionGet(sender) => match client.session_get().await {
                 Ok(session_get) => {
                     sender.send(Ok(session_get.arguments)).unwrap();

@@ -33,7 +33,7 @@ impl Header {
             Self::UploadRate => Constraint::Length(12),
             Self::DownloadDir => Constraint::Max(70),
             Self::Padding => Constraint::Length(2),
-            Self::UploadRatio => Constraint::Length(6),
+            Self::UploadRatio => Constraint::Length(9),
             Self::UploadedEver => Constraint::Length(12),
             Self::Id => Constraint::Length(4),
             Self::ActivityDate => Constraint::Length(14),

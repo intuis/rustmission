@@ -133,7 +133,7 @@ impl TableManager {
             Header::UploadRatio => self
                 .table
                 .items
-                .sort_by(|x, y| x.upload_ratio.cmp(&y.upload_ratio)),
+                .sort_by(|x, y| x.ratio_sort_key().total_cmp(&y.ratio_sort_key())),
             Header::UploadedEver => self
                 .table
                 .items
